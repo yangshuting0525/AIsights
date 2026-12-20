@@ -6,8 +6,11 @@
 
 ### 1. config.py - Twitter 监控配置
 
+原 TwitterAPI.io 搜索已停服。要使用 Blipbird，请在运行监控的进程中设置环境变量 `AISIGHTS_BLIPBIRD_KEY`，不要把密钥写入仓库。每轮按返回的搜索结果计费，翻页和空页也会产生费用。先用 `python twitter_monitor.py --once` 检查一次，再决定是否持续监控。
+
+移除该变量后恢复原来的 `TWITTER_API_KEY` 和 `API_BASE_URL` 设置，旧密钥不会发送到新服务。
+
 ```python
-TWITTER_API_KEY = "你的API密钥"  # 从 twitterapi.io 获取
 WATCHED_ACCOUNTS = ["OpenAI", "AnthropicAI", ...]  # 要监控的账号
 MONITOR_INTERVAL_SECONDS = 3600  # 监控间隔（秒）
 ```

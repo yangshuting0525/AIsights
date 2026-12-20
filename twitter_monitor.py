@@ -13,6 +13,7 @@ Twitter AI News Monitor (高级搜索版)
     python twitter_monitor.py --stats      # 查看统计数据
 """
 
+import os
 import requests
 import time
 import signal
@@ -42,8 +43,9 @@ class TwitterMonitor:
     """Twitter监控器(使用高级搜索)"""
 
     def __init__(self):
-        self.api_key = TWITTER_API_KEY
-        self.base_url = API_BASE_URL
+        blipbird_key = os.getenv("AISIGHTS_BLIPBIRD_KEY", "").strip()
+        self.api_key = blipbird_key or TWITTER_API_KEY
+        self.base_url = "https://api.blipbird.com" if blipbird_key else API_BASE_URL
         self.session = requests.Session()
         self.session.headers.update({
             'X-API-Key': self.api_key,
@@ -73,10 +75,15 @@ class TwitterMonitor:
 
     def _make_request(self, endpoint: str, params: Dict = None) -> Optional[Dict]:
         """发起API请求"""
+        if not self.api_key or self.api_key in ("#", "YOUR_API_KEY_HERE"):
+            print("[错误] 未配置推文采集密钥")
+            return None
         url = f"{self.base_url}/{endpoint}"
         try:
-            response = self.session.get(url, params=params, timeout=30)
-            response.raise_for_status()
+            response = self.session.get(url, params=params, timeout=30, allow_redirects=False)
+            if response.status_code != 200:
+                print(f"[错误] 搜索失败，HTTP {response.status_code}")
+                return None
             return response.json()
         except requests.exceptions.RequestException as e:
             print(f"[错误] API请求失败: {e}")
@@ -109,6 +116,7 @@ class TwitterMonitor:
 
         all_tweets = []
         cursor = ""
+        seen_cursors = set()
 
         # 构建查询: 从指定用户中搜索
         query = self._build_search_query(accounts)
@@ -130,7 +138,7 @@ class TwitterMonitor:
 
             result = self._make_request('twitter/tweet/advanced_search', params)
 
-            if result is None:
+            if not isinstance(result, dict) or not isinstance(result.get("tweets"), list):
                 break
 
             tweets = result.get('tweets', [])
@@ -139,8 +147,9 @@ class TwitterMonitor:
             has_next = result.get('has_next_page', False)
             cursor = result.get('next_cursor', '')
 
-            if not has_next or not cursor:
+            if not has_next or not cursor or not isinstance(cursor, str) or cursor in seen_cursors:
                 break
+            seen_cursors.add(cursor)
 
             # 避免请求过快
             time.sleep(0.5)
@@ -282,12 +291,6 @@ def main():
 
     args = parser.parse_args()
 
-    # 检查API密钥
-    if TWITTER_API_KEY == "YOUR_API_KEY_HERE":
-        print("[错误] 请先在 config.py 中设置你的 API 密钥!")
-        print("编辑 config.py 文件，将 TWITTER_API_KEY 替换为你的实际API密钥")
-        sys.exit(1)
-
     # 检查账号配置
     if not WATCHED_ACCOUNTS or all(not a.strip() for a in WATCHED_ACCOUNTS):
         print("[错误] 请在 config.py 中配置要监控的Twitter账号!")
@@ -311,6 +314,9 @@ def main():
     if args.daily:
         monitor.list_daily_files()
         return
+
+    if not monitor.api_key or monitor.api_key in ("#", "YOUR_API_KEY_HERE"):
+        sys.exit("请先配置采集密钥，例如环境变量 AISIGHTS_BLIPBIRD_KEY")
 
     if args.once:
         monitor.run_once()
